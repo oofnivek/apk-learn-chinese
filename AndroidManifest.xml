@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="learnchinese.app" android:versionCode="7" android:versionName="7">
+    package="learnchinese.app" android:versionCode="8" android:versionName="8">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="37"/>
     <!-- Android 11+ package visibility: needed to bind to the text-to-speech engine. -->
     <queries>
