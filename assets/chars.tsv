@@ -1,0 +1,6 @@
+# Quiz deck: one entry per line, TAB-separated.
+#   hanzi <TAB> pinyin with tone marks <TAB> meaning (optional)
+# Separate syllables of multi-character words with a space, e.g.  你好	nǐ hǎo	hello
+# Stroke animations are looked up in assets/svg/ (see README).
+我	wǒ	I, me
+你	nǐ	you
