@@ -122,11 +122,12 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
             countIdx = i; prefs.edit().putInt("count", i).apply(); showHome();
         }}), lp(-1, dp(48), 0, dp(8)));
 
-        int best = prefs.getInt(bestKey(), 0);
-        if (best > 0) {
-            TextView bt = text("Best: " + fmt(best), 16, Color.WHITE, true);
-            bt.setGravity(Gravity.CENTER);
-            root.addView(bt, lp(-1, -2, 0, dp(24)));
+        List<Entry> top = loadScores();
+        if (!top.isEmpty()) {
+            TextView bt = button("🏆  " + top.get(0).name + "  " + fmt(top.get(0).score) + "   ·   High scores ›",
+                    0x33FFFFFF, Color.WHITE, 15);
+            bt.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { showHighScores(); }});
+            root.addView(bt, lp(-1, dp(48), 0, dp(24)));
         }
 
         root.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -140,6 +141,171 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
     }
 
     private String bestKey() { return "best_" + mode + "_" + COUNTS[countIdx]; }
+    private String scoresKey() { return "scores_" + mode + "_" + COUNTS[countIdx]; }
+    private String tableName() {
+        return MODES[mode] + " · " + (COUNTS[countIdx] == 0 ? "All" : COUNTS[countIdx] + " questions");
+    }
+
+    // ---------------------------------------------------------------- high scores
+
+    static final int TOP = 10;
+
+    static final class Entry {
+        final String name; final int score;
+        Entry(String name, int score) { this.name = name; this.score = score; }
+    }
+
+    /** Top scores for the current mode and question count, best first. Stored as "AAA:1234;BBB:999". */
+    private List<Entry> loadScores() {
+        List<Entry> list = new ArrayList<Entry>();
+        String raw = prefs.getString(scoresKey(), null);
+        if (raw == null) {
+            int old = prefs.getInt(bestKey(), 0); // single best score from older versions
+            if (old > 0) list.add(new Entry("---", old));
+            return list;
+        }
+        for (String part : raw.split(";")) {
+            int c = part.lastIndexOf(':');
+            if (c <= 0) continue;
+            try { list.add(new Entry(part.substring(0, c), Integer.parseInt(part.substring(c + 1)))); }
+            catch (NumberFormatException ignored) { }
+        }
+        return list;
+    }
+
+    private void saveScores(List<Entry> list) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < list.size() && i < TOP; i++) {
+            if (b.length() > 0) b.append(';');
+            b.append(list.get(i).name).append(':').append(list.get(i).score);
+        }
+        prefs.edit().putString(scoresKey(), b.toString()).remove(bestKey()).apply();
+    }
+
+    /** Where a score would land in the table (0-based), or -1 if it doesn't make the top 10. */
+    private int rankFor(List<Entry> list, int sc) {
+        if (sc <= 0) return -1;
+        int i = 0;
+        while (i < list.size() && list.get(i).score >= sc) i++; // ties go below older entries
+        return i < TOP ? i : -1;
+    }
+
+    private void showHighScores() {
+        leaveQuestion();
+        LinearLayout root = root();
+        TextView t = text("HIGH SCORES", 30, 0xFFFFD54F, true);
+        t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        t.setGravity(Gravity.CENTER);
+        root.addView(t, lp(-1, -2, 0, dp(32)));
+        TextView sub = text(tableName(), 15, 0xDDFFFFFF, false);
+        sub.setGravity(Gravity.CENTER);
+        root.addView(sub, lp(-1, -2, 0, dp(4)));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(scoreTable(loadScores(), -1));
+        root.addView(sv, lp(-1, 0, 1f, dp(20)));
+        TextView home = button("Home", Color.WHITE, PURPLE, 20);
+        home.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { showHome(); }});
+        root.addView(home, lp(-1, dp(60), 0, dp(12)));
+        setContentView(root);
+    }
+
+    /** Arcade-style table: rank, initials, score; row {@code hi} is highlighted. */
+    private View scoreTable(List<Entry> list, int hi) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(10), dp(16), dp(10));
+        box.setBackground(round(PURPLE_DARK, 14));
+        String[] ord = {"1ST", "2ND", "3RD"};
+        for (int i = 0; i < TOP; i++) {
+            Entry e = i < list.size() ? list.get(i) : null;
+            int col = i == hi ? 0xFFFFD54F : e == null ? 0x55FFFFFF : Color.WHITE;
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(8), dp(4), dp(8), dp(4));
+            if (i == hi) row.setBackground(round(0x33FFD54F, 8));
+            TextView r = mono(i < 3 ? ord[i] : (i + 1) + "TH", col);
+            row.addView(r, new LinearLayout.LayoutParams(dp(64), -2));
+            row.addView(mono(e == null ? "..." : e.name, col), new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView sc = mono(e == null ? "-" : fmt(e.score), col);
+            sc.setGravity(Gravity.END);
+            row.addView(sc, new LinearLayout.LayoutParams(-2, -2));
+            box.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+        return box;
+    }
+
+    private TextView mono(String s, int color) {
+        TextView t = text(s, 20, color, true);
+        t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        return t;
+    }
+
+    /** "NEW HIGH SCORE" screen: three letters, each with ▲ / ▼ to cycle A–Z. */
+    private void showEnterInitials(final int rank) {
+        leaveQuestion();
+        LinearLayout root = root();
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        TextView t = text("NEW HIGH SCORE!", 30, 0xFFFFD54F, true);
+        t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        t.setGravity(Gravity.CENTER);
+        root.addView(t, lp(-1, -2, 0, dp(40)));
+        TextView s = text(fmt(score), 52, Color.WHITE, true);
+        s.setGravity(Gravity.CENTER);
+        root.addView(s, lp(-1, -2, 0, dp(8)));
+        String[] ord = {"1ST", "2ND", "3RD"};
+        TextView r = text((rank < 3 ? ord[rank] : (rank + 1) + "TH") + " PLACE · " + tableName(), 15, 0xDDFFFFFF, false);
+        r.setGravity(Gravity.CENTER);
+        root.addView(r, lp(-1, -2, 0, dp(4)));
+        root.addView(label("Enter your initials"), lp(-2, -2, 0, dp(40)));
+
+        String last = prefs.getString("initials", "AAA");
+        final char[] name = (last.length() == 3 ? last : "AAA").toCharArray();
+        LinearLayout slots = new LinearLayout(this);
+        slots.setGravity(Gravity.CENTER);
+        for (int i = 0; i < 3; i++) {
+            final int k = i;
+            LinearLayout colm = new LinearLayout(this);
+            colm.setOrientation(LinearLayout.VERTICAL);
+            colm.setGravity(Gravity.CENTER_HORIZONTAL);
+            final TextView letter = text(String.valueOf(name[k]), 56, 0xFFFFD54F, true);
+            letter.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            letter.setGravity(Gravity.CENTER);
+            letter.setBackground(round(PURPLE_DARK, 14));
+            TextView up = button("▲", 0x33FFFFFF, Color.WHITE, 22);
+            TextView down = button("▼", 0x33FFFFFF, Color.WHITE, 22);
+            up.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                name[k] = name[k] >= 'Z' ? 'A' : (char) (name[k] + 1);
+                letter.setText(String.valueOf(name[k]));
+            }});
+            down.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+                name[k] = name[k] <= 'A' ? 'Z' : (char) (name[k] - 1);
+                letter.setText(String.valueOf(name[k]));
+            }});
+            colm.addView(up, new LinearLayout.LayoutParams(dp(76), dp(56)));
+            LinearLayout.LayoutParams lpL = new LinearLayout.LayoutParams(dp(76), dp(92));
+            lpL.setMargins(0, dp(8), 0, dp(8));
+            colm.addView(letter, lpL);
+            colm.addView(down, new LinearLayout.LayoutParams(dp(76), dp(56)));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, -2);
+            if (i > 0) cp.leftMargin = dp(14);
+            slots.addView(colm, cp);
+        }
+        root.addView(slots, lp(-2, -2, 0, dp(12)));
+
+        root.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
+        TextView ok = button("Save", Color.WHITE, PURPLE, 22);
+        ok.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            String n = new String(name);
+            prefs.edit().putString("initials", n).apply();
+            List<Entry> list = loadScores();
+            list.add(rank, new Entry(n, score));
+            saveScores(list);
+            showResults(rank);
+        }});
+        root.addView(ok, lp(-1, dp(64), 0, 0));
+        setContentView(root);
+    }
 
     // ---------------------------------------------------------------- quiz
 
@@ -220,7 +386,7 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         next.setVisibility(View.GONE);
         next.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
             qi++;
-            if (qi < round.size()) showQuestion(); else showResults();
+            if (qi < round.size()) showQuestion(); else finishRound();
         }});
         strip.addView(next, new LinearLayout.LayoutParams(-2, dp(48)));
         root.addView(strip, lp(-1, dp(68), 0, dp(10)));
@@ -357,14 +523,20 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
 
     // ---------------------------------------------------------------- results
 
-    private void showResults() {
+    private void finishRound() {
+        int rank = rankFor(loadScores(), score);
+        if (rank >= 0) showEnterInitials(rank); else showResults(-1);
+    }
+
+    /** @param rank the table row this round's score was saved to, or -1 */
+    private void showResults(int rank) {
         leaveQuestion();
         LinearLayout root = root();
         root.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        int best = prefs.getInt(bestKey(), 0);
-        boolean record = score > best;
-        if (record) prefs.edit().putInt(bestKey(), score).apply();
+        List<Entry> top = loadScores();
+        int best = top.isEmpty() ? 0 : top.get(0).score;
+        boolean record = rank == 0;
 
         TextView t = text(record ? "New best!" : "Results", 28, Color.WHITE, true);
         t.setGravity(Gravity.CENTER);
@@ -380,8 +552,10 @@ public class MainActivity extends Activity implements TextToSpeech.OnInitListene
         ScrollView sv = new ScrollView(this);
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
+        list.addView(label("High scores · " + tableName()), lp(-1, -2, 0, dp(8)));
+        list.addView(scoreTable(top, rank), lp(-1, -2, 0, dp(8)));
         if (!missed.isEmpty()) {
-            list.addView(label("To review (tap to hear)"), lp(-1, -2, 0, dp(8)));
+            list.addView(label("To review (tap to hear)"), lp(-1, -2, 0, dp(20)));
             for (final Deck.Card k : missed) {
                 LinearLayout row = new LinearLayout(this);
                 row.setGravity(Gravity.CENTER_VERTICAL);

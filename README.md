@@ -4,7 +4,7 @@ A Kahoot-style quiz Android app for recognising simplified Chinese characters.
 
 - **Top half:** the character's stroke-order animation (an SVG).
 - **Bottom half:** four coloured answer tiles (▲ ◆ ● ■), each with a pinyin reading and its tone mark. Pick the right one before the timer runs out.
-- Points depend on speed (1000 down to 500 over 20 s), with a streak bonus of +100 per correct answer in a row, up to +500. Missed characters are listed at the end so you can review them. The best score is saved.
+- Points depend on speed (1000 down to 500 over 20 s), with a streak bonus of +100 per correct answer in a row, up to +500. Missed characters are listed at the end so you can review them. Each mode and question count keeps an arcade-style top-10 table: make the list and you enter three initials (▲ / ▼ to pick each letter).
 - After you answer, the phone says the character aloud using Chinese text-to-speech (if a zh-CN voice is installed). The 🔊 button replays it, and ↻ replays the stroke animation.
 - **Answer modes:** *Mixed* (default) shows the correct pinyin, a tone trap (same letters, wrong tone) and two sound-alike syllables, e.g. for 我 `wǒ`: `wò`, `wǔ`, `yǒ`. Sound-alikes are always real Mandarin syllables: one letter changed, added or removed, or a commonly confused initial swapped (zh↔j, n↔l, …). *Tones only* shows the same syllable in four tones. The answer lands on a random tile every question.
 - Works on Android 10 (API 29) through Android 17 (targetSdk 37). Built without Android Studio or Gradle, the same way as `apk-brightness` and `apk-volume`.
